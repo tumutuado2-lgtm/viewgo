@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>ViuGo</title>
+<style>
+:root{--bg:#f4f2fb;--card:#fff;--ink:#22163b;--mut:#6a6082;--pri:#5a2fd6;--on:#fff;--sun:#ffb21c;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#160f27;--card:#231a39;--ink:#f0ecfa;--mut:#aca2c6;--pri:#a68aff;--on:#160f27}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+header,main,footer{max-width:1100px;margin:auto;padding:14px}
+.logo{font-size:30px;font-weight:800;color:var(--pri);margin:0 auto 0 0}
+.logo i{display:inline-block;width:22px;height:22px;margin-right:8px;border-radius:50% 0;background:var(--sun);transform:rotate(45deg);border:6px solid var(--pri)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+input,button{font:inherit;border:0;border-radius:12px;padding:10px 14px;background:var(--card);color:var(--ink)}
+input{flex:1 1 180px;min-width:0}
+button{cursor:pointer}.on{background:var(--pri);color:var(--on);font-weight:700}
+:focus-visible{outline:3px solid var(--sun)}
+.grid{display:grid;gap:20px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.v{padding:0;background:none;text-align:left}
+img,iframe{width:100%;aspect-ratio:16/9;display:block;border:0;border-radius:22px 4px;object-fit:cover}
+.v b{display:block;margin-top:8px}small,footer{color:var(--mut)}
+a{color:var(--pri)}
+#player{max-width:760px;margin:0 auto 20px}
+</style>
+</head>
+<body>
+<header>
+<div class="row"><h1 class="logo"><i></i>ViuGo</h1><button id="trocar">Chave</button></div>
+<div class="row" id="config"><input id="key" type="password" placeholder="Cole sua chave de API" aria-label="Chave de API" autocomplete="off"><button class="on" id="salvar">Salvar chave</button><button id="apagar">Apagar chave</button></div>
+<div class="row"><input id="q" type="search" placeholder="Buscar vídeos" aria-label="Buscar vídeos"><button class="on" id="buscar">Buscar</button></div>
+</header>
+<main>
+<div id="player"></div>
+<p id="msg" role="status"></p>
+<div class="grid" id="lista"></div>
+</main>
+<footer>Vídeos e dados fornecidos pelo YouTube. Ao usar, você concorda com os <a href="https://www.youtube.com/t/terms" target="_blank">Termos de Serviço do YouTube</a>. Veja a <a href="https://policies.google.com/privacy" target="_blank">Política de Privacidade do Google</a>. A chave fica salva só neste navegador.</footer>
+<script>
+const $=id=>document.getElementById(id);
+let key='';
+try{key=localStorage.getItem('viugo_key')||''}catch(e){}
+const limpo=s=>new DOMParser().parseFromString(s,'text/html').documentElement.textContent;
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+function tocar(id,titulo){
+const f=el('iframe',{src:'https://www.youtube.com/embed/'+encodeURIComponent(id),title:titulo,allow:'autoplay; encrypted-media; picture-in-picture; fullscreen',allowFullscreen:true,referrerPolicy:'strict-origin-when-cross-origin'});
+$('player').replaceChildren(f,el('h2',{textContent:titulo}),el('a',{textContent:'Assistir no YouTube',href:'https://www.youtube.com/watch?v='+encodeURIComponent(id),target:'_blank'}));
+$('player').scrollIntoView()}
+let pedido=0;
+async function carregar(){
+const n=++pedido,q=$('q').value.trim();
+if(!key){$('msg').textContent='Cole sua chave de API acima para começar.';return}
+$('msg').textContent='Carregando…';
+const p=new URLSearchParams(q?{part:'snippet',type:'video',videoEmbeddable:'true',maxResults:24,q,key}:{part:'snippet',chart:'mostPopular',regionCode:'BR',maxResults:24,key});
+try{
+const r=await fetch('https://www.googleapis.com/youtube/v3/'+(q?'search':'videos')+'?'+p);
+const d=await r.json();
+if(n!==pedido)return;
+if(!r.ok)throw new Error(d.error?.message||r.status);
+$('lista').replaceChildren(...d.items.map(v=>{
+const id=v.id.videoId||v.id,s=v.snippet,t=limpo(s.title);
+const b=el('button',{className:'v',onclick:()=>tocar(id,t)});
+b.append(el('img',{src:s.thumbnails.medium.url,alt:'',loading:'lazy'}),el('b',{textContent:t}),el('small',{textContent:limpo(s.channelTitle)}));return b}));
+$('msg').textContent=d.items.length?(q?'Resultados da busca':'Em alta no Brasil'):'Nada encontrado. Tente outras palavras.';
+if(key)$('config').hidden=true;
+}catch(e){if(n!==pedido)return;$('config').hidden=false;$('msg').textContent='Não deu certo. Confira a chave, as restrições e o limite diário. Detalhe: '+limpo(e.message)}}
+$('salvar').onclick=()=>{const v=$('key').value.trim();if(!v)return;key=v;$('key').value='';try{localStorage.setItem('viugo_key',v)}catch(e){}carregar()};
+$('apagar').onclick=()=>{key='';pedido++;try{localStorage.removeItem('viugo_key')}catch(e){}$('lista').replaceChildren();$('player').replaceChildren();carregar()};
+$('trocar').onclick=()=>$('config').hidden=!$('config').hidden;
+$('buscar').onclick=carregar;
+$('q').onkeydown=e=>{if(e.key==='Enter')carregar()};
+$('config').hidden=!!key;
+carregar();
+</script>
+</body>
+</html>
